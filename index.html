@@ -124,6 +124,25 @@ body{margin:0;overflow:hidden}
 #declaration{top:321px;left:91px;width:1098px;height:181px;padding:11px 14px;font-size:27px;line-height:1.35}
 #presenter:focus,#declaration:focus{outline:2px solid #367dad}
 #presenter::placeholder,#declaration::placeholder{color:#4e6477}
+#cover-presenter{position:absolute;left:73px;top:411px;width:910px;color:white;pointer-events:none}
+#cover-presenter[hidden]{display:none}
+#cover-presenter p{margin:0}
+#cover-presenter .credit-label{font-size:17px;font-weight:720;letter-spacing:.07em;color:#ffdc58;text-transform:uppercase}
+#cover-presenter-name{font-size:34px;font-weight:720;line-height:1.15;margin-top:7px!important;overflow-wrap:anywhere}
+#cover-presenter-centre{font-size:22px;line-height:1.23;color:#d2e4f0;margin-top:7px!important;overflow-wrap:anywhere}
+#cover-presenter .credit-group{font-size:19px;font-weight:620;color:#d2e4f0;margin-top:14px!important}
+#presenter-shortcut{position:fixed;top:12px;right:16px;z-index:6;padding:9px 16px;border-radius:20px;border:1px solid #c7deec;background:#092b50;color:white;font-weight:650;font-size:13px;box-shadow:0 2px 12px #05111b42}
+#presenter-shortcut[hidden],:fullscreen #presenter-shortcut{display:none}
+#presenter-dialog{width:min(480px,calc(100vw - 32px));padding:26px;color:#092b50}
+#presenter-dialog h2{font-size:26px;margin:0 0 8px}
+#presenter-dialog p{font-size:14px;line-height:1.5;color:#4e6477;margin:0 0 18px}
+#presenter-dialog label{display:block;font-size:15px;font-weight:650;margin:14px 0 6px}
+#presenter-dialog input{font:16px Public Sans,Arial,sans-serif;padding:11px 12px;border:1px solid #a6b8c2;border-radius:6px;color:#092b50;width:100%;background:white}
+#presenter-dialog input:focus-visible{outline:2px solid #367dad;outline-offset:2px}
+#presenter-dialog .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:22px}
+#presenter-dialog .actions button{border-radius:6px;border:1px solid #a6b8c2;color:#092b50;font-size:14px;font-weight:650;padding:9px 12px;background:white}
+#presenter-dialog .actions button[type=submit]{background:#175c95;color:white;border-color:#175c95}
+#presenter-dialog .actions button:hover,#presenter-shortcut:hover{outline:2px solid #e8bb18}
 #controls{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:7;display:flex;gap:5px;align-items:center;border-radius:35px;padding:5px;background:#092b50f5;box-shadow:0 2px 15px #05111b42;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
 body.controls-on #controls,#controls:focus-within{opacity:1;pointer-events:auto}
 button{font:inherit;cursor:pointer}
@@ -167,9 +186,18 @@ dialog::backdrop{background:#0920339c}
 <button id="play">Play scene</button>
 <button id="index">Scenes</button>
 <button id="note">Notes</button>
+<button id="presenter-open">Presenter</button>
 <button id="full">Full screen</button>
 </nav>
-<div id="help-tip">Space or → to advance, ← to rewind, F for full screen, N for notes, O for scenes</div>
+<button id="presenter-shortcut" aria-haspopup="dialog" hidden>Set presenter</button>
+<dialog id="presenter-dialog" aria-labelledby="presenter-dialog-title"><form id="presenter-form">
+<h2 id="presenter-dialog-title">Personalise this talk</h2>
+<p>Your name and centre appear on the title slide. They are saved only in this browser.</p>
+<label for="presenter-editor-name">Presenter name</label><input id="presenter-editor-name" maxlength="80" autocomplete="name" required>
+<label for="presenter-editor-centre">Centre / institution</label><input id="presenter-editor-centre" maxlength="120" autocomplete="organization" required>
+<div class="actions"><button id="presenter-reset" type="button">Use steering group</button><button id="presenter-cancel" type="button">Cancel</button><button type="submit">Save and preview</button></div>
+</form></dialog>
+<div id="help-tip">Space or → to advance, ← to rewind, F for full screen, N for notes, O for scenes, E for presenter</div>
 <dialog id="notes" aria-labelledby="notes-heading">
 <div class="panel-toolbar"><button id="close-notes">Close notes</button><button id="note-prev">Previous</button><button id="note-next">Next</button><span id="timer"></span></div>
 <div class="panel-body" id="note-body"></div>
@@ -695,6 +723,48 @@ for(const field of [$('#presenter'),$('#declaration')]){
     try{localStorage.setItem(key,field.value)}catch{}
   });
 }
+const presenterDialog=$('#presenter-dialog');
+let presenterCentre='';
+try{presenterCentre=localStorage.getItem('snapsbo-steering-centre')||''}catch{}
+const cover=drawables[0].element;
+const coverDefaults=drawables[0].shapes.filter(sh=>['ESTES SnapSBO Steering Group','On behalf of the ESTES SnapSBO Collaborators'].includes(sh.node.textContent.trim()));
+const coverCredit=document.createElement('div');
+coverCredit.id='cover-presenter';coverCredit.hidden=true;
+coverCredit.innerHTML='<p class="credit-label">Presented by</p><p id="cover-presenter-name"></p><p id="cover-presenter-centre"></p><p class="credit-group">On behalf of the ESTES SnapSBO Steering Group and Collaborators</p>';
+cover.append(coverCredit);
+function syncCoverPresenter(){
+  const name=$('#presenter').value.trim(),centre=presenterCentre.trim(),personalised=Boolean(name&&centre);
+  coverCredit.hidden=!personalised;
+  $('#cover-presenter-name').textContent=name;
+  $('#cover-presenter-centre').textContent=centre;
+  for(const sh of coverDefaults){sh.node.style.display=personalised?'none':'';sh.node.style.visibility=personalised?'hidden':'visible';sh.node.setAttribute('aria-hidden',personalised?'true':'false')}
+  $('#presenter-shortcut').hidden=current!==0;
+  $('#presenter-shortcut').textContent=personalised?'Edit presenter':'Set presenter';
+  if(personalised&&current===0){
+    const nameLine=$('#cover-presenter-name'),centreLine=$('#cover-presenter-centre');
+    nameLine.style.fontSize='34px';centreLine.style.fontSize='22px';
+    while(coverCredit.offsetHeight>185&&parseFloat(nameLine.style.fontSize)>26){nameLine.style.fontSize=`${parseFloat(nameLine.style.fontSize)-1}px`}
+    while(coverCredit.offsetHeight>185&&parseFloat(centreLine.style.fontSize)>17){centreLine.style.fontSize=`${parseFloat(centreLine.style.fontSize)-1}px`}
+  }
+}
+$('#presenter').addEventListener('input',syncCoverPresenter);
+function openPresenter(){
+  stopPlay();if(notes.open)notes.close();if(overview.open)overview.close();
+  $('#presenter-editor-name').value=$('#presenter').value;
+  $('#presenter-editor-centre').value=presenterCentre;
+  if(!presenterDialog.open)presenterDialog.showModal();$('#presenter-editor-name').focus();
+}
+function savePresenter(name,centre){
+  presenterCentre=centre;$('#presenter').value=name;$('#presenter').dispatchEvent(new Event('input'));
+  try{if(centre)localStorage.setItem('snapsbo-steering-centre',centre);else localStorage.removeItem('snapsbo-steering-centre')}catch{}
+  presenterDialog.close();show(0,0,false);
+}
+$('#presenter-form').addEventListener('submit',event=>{
+  event.preventDefault();const name=$('#presenter-editor-name').value.trim(),centre=$('#presenter-editor-centre').value.trim();
+  if(name&&centre)savePresenter(name,centre);
+});
+$('#presenter-open').onclick=openPresenter;$('#presenter-shortcut').onclick=openPresenter;
+$('#presenter-reset').onclick=()=>savePresenter('','');$('#presenter-cancel').onclick=()=>presenterDialog.close();
 function cancelAnimations(){
   liveAnimations.forEach(animation=>animation.cancel());
   liveAnimations=[];
@@ -754,6 +824,7 @@ function show(index,build,animateEntry=true){
     sh.node.setAttribute('aria-hidden',visible?'false':'true');
     if(visible&&animateEntry&&!reduced.matches&&(old!==current||previous<sh.from||previous>sh.to))enter(sh);
   });
+  syncCoverPresenter();
   const inMain=current<mainCount;
   const bonusStart=content.findIndex(scene=>scene.section==='Bonus material');
   const sceneNumber=`${String(current+1).padStart(2,'0')} / ${content.length}`;
@@ -866,7 +937,9 @@ function jumpFromHash(){
 }
 document.addEventListener('keydown',event=>{
   const key=event.key.toLowerCase();
+  if(presenterDialog.open)return;
   if(event.ctrlKey||event.metaKey||event.altKey||event.target.closest('input,textarea'))return;
+  if(key==='e'){event.preventDefault();openPresenter();return}
   if(key==='n'&&!overview.open){event.preventDefault();toggleNotes();return}
   if(key==='o'&&!notes.open){event.preventDefault();toggleOverview();return}
   if(overview.open)return;
